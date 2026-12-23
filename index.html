@@ -1,0 +1,299 @@
+
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f7f4">
+<title>MY MONEY</title>
+<style>
+:root {
+  --green:#167653;
+  --bg:#f4f6f3;
+  --ink:#202722;
+  --muted:#778078;
+  --line:#e8ece8;
+}
+* { box-sizing:border-box; }
+body {
+  margin:0;
+  padding:max(22px,env(safe-area-inset-top)) 18px max(28px,env(safe-area-inset-bottom));
+  background:var(--bg);
+  color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+}
+.container { max-width:480px; margin:auto; }
+header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin:8px 2px 22px;
+}
+h1 { font-size:25px; margin:0; }
+.card {
+  background:white;
+  border-radius:20px;
+  padding:20px;
+  margin-bottom:15px;
+  box-shadow:0 5px 18px rgba(20,50,30,.035);
+}
+.eyebrow { color:var(--muted); font-size:13px; }
+.total {
+  font-size:36px;
+  font-weight:750;
+  color:var(--green);
+}
+h2 { font-size:17px; margin:0 0 16px; }
+label {
+  display:block;
+  font-size:13px;
+  font-weight:600;
+  margin:13px 0 7px;
+}
+input,select,button {
+  width:100%;
+  min-height:48px;
+  border-radius:12px;
+  font-size:16px;
+  font-family:inherit;
+}
+input,select {
+  border:1px solid #dfe5df;
+  background:white;
+  padding:12px;
+}
+button { border:0; font-weight:700; }
+.primary {
+  background:var(--green);
+  color:white;
+  margin-top:16px;
+}
+.item {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+  padding:14px 0;
+  border-bottom:1px solid var(--line);
+}
+.item-main { flex:1; min-width:0; }
+.item-title { font-weight:700; font-size:14px; }
+.item-meta { color:var(--muted); font-size:12px; margin-top:5px; }
+.item-right { text-align:right; white-space:nowrap; }
+.item-amount { font-weight:750; font-size:14px; }
+.delete {
+  width:auto;
+  min-height:34px;
+  padding:5px 10px;
+  margin-top:6px;
+  color:#b54747;
+  background:#fff1f1;
+  font-size:12px;
+}
+.toolbar {
+  display:flex;
+  justify-content:space-between;
+  margin-bottom:12px;
+}
+.empty { text-align:center; color:var(--muted); padding:20px 0; }
+.footer { text-align:center; color:#929b93; font-size:11px; }
+.small-action {
+  width:auto;
+  min-height:36px;
+  padding:7px 11px;
+  background:#eaf2ed;
+  color:#105d40;
+  font-size:12px;
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+<h1>MY MONEY 💰</h1>
+<button class="small-action" id="exportBtn" type="button">匯出備份</button>
+</header>
+
+<section class="card">
+<p class="eyebrow">本月總支出</p>
+<div class="total" id="total">HK$0.00</div>
+</section>
+
+<section class="card">
+<h2>新增支出</h2>
+<form id="expenseForm">
+
+<label for="amount">金額（HKD）</label>
+<input id="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="例如 128" required>
+
+<label for="category">分類</label>
+<select id="category">
+<option>🍜 飲食</option>
+<option>🛍️ 購物</option>
+<option>🚇 交通</option>
+<option>🎮 娛樂</option>
+<option>🏠 生活</option>
+<option>其他</option>
+</select>
+
+<label for="note">備註</label>
+<input id="note" type="text" maxlength="80" placeholder="例如：午餐">
+
+<button class="primary" type="submit">＋ 記錄支出</button>
+</form>
+</section>
+
+<section class="card">
+<div class="toolbar">
+<h2>最近記錄</h2>
+<span id="recordCount">0 筆</span>
+</div>
+<div id="list"></div>
+</section>
+
+<p class="footer">資料儲存在目前瀏覽器 · 記得定期匯出備份</p>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+const KEY="myMoney_v1";
+const amount=document.getElementById("amount");
+const category=document.getElementById("category");
+const note=document.getElementById("note");
+const list=document.getElementById("list");
+const total=document.getElementById("total");
+const count=document.getElementById("recordCount");
+
+let expenses=[];
+
+try {
+expenses=JSON.parse(localStorage.getItem(KEY)||"[]");
+if(!Array.isArray(expenses)) expenses=[];
+} catch(e) {
+expenses=[];
+}
+
+function save(){
+try {
+localStorage.setItem(KEY,JSON.stringify(expenses));
+return true;
+} catch(e) {
+alert("儲存失敗，請檢查瀏覽器儲存設定。");
+return false;
+}
+}
+
+function money(n){
+return Number(n).toLocaleString("en-HK",{
+minimumFractionDigits:2,
+maximumFractionDigits:2
+});
+}
+
+function render(){
+const now=new Date();
+const month=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+
+const current=expenses.filter(x=>(x.dateKey||"").startsWith(month));
+const sum=current.reduce((s,x)=>s+Number(x.amount),0);
+
+total.textContent="HK$"+money(sum);
+count.textContent=current.length+" 筆";
+list.innerHTML="";
+
+if(!expenses.length){
+list.innerHTML='<div class="empty">暫時未有記錄</div>';
+return;
+}
+
+expenses.forEach((x,i)=>{
+const row=document.createElement("div");
+row.className="item";
+
+const main=document.createElement("div");
+main.className="item-main";
+
+const title=document.createElement("div");
+title.className="item-title";
+title.textContent=x.category;
+
+const meta=document.createElement("div");
+meta.className="item-meta";
+meta.textContent=(x.note||"沒有備註")+" · "+x.date;
+
+main.append(title,meta);
+
+const right=document.createElement("div");
+right.className="item-right";
+
+const value=document.createElement("div");
+value.className="item-amount";
+value.textContent="HK$"+money(x.amount);
+
+const del=document.createElement("button");
+del.className="delete";
+del.type="button";
+del.textContent="刪除";
+
+del.addEventListener("click",()=>{
+if(confirm("確定刪除這筆記錄？")){
+expenses.splice(i,1);
+if(save()) render();
+}
+});
+
+right.append(value,del);
+row.append(main,right);
+list.append(row);
+});
+}
+
+document.getElementById("expenseForm").addEventListener("submit",function(e){
+e.preventDefault();
+
+const n=Number(amount.value);
+
+if(!Number.isFinite(n)||n<=0){
+alert("請輸入正確金額");
+return;
+}
+
+const d=new Date();
+
+expenses.unshift({
+amount:Math.round(n*100)/100,
+category:category.value,
+note:note.value.trim(),
+date:d.toLocaleDateString("zh-HK"),
+dateKey:d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")
+});
+
+if(save()){
+amount.value="";
+note.value="";
+render();
+}
+});
+
+document.getElementById("exportBtn").addEventListener("click",()=>{
+const blob=new Blob(
+[JSON.stringify(expenses,null,2)],
+{type:"application/json"}
+);
+
+const url=URL.createObjectURL(blob);
+const a=document.createElement("a");
+a.href=url;
+a.download="my-money-backup.json";
+a.click();
+URL.revokeObjectURL(url);
+});
+
+render();
+})();
+</script>
+</body>
+</html>
